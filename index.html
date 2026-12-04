@@ -1,30 +1,32 @@
+nano index.html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Nokia 3310 Snake</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="phone">
     <div class="brand">NOKIA</div>
-    <div class="lcd">
+    <div class="lcd" id="lcd">
       <div class="hud">
-        <span>SCORE: <strong id="score">0000</strong></span>
+        <span>SC:<strong id="score">0000</strong></span>
+        <span>HI:<strong id="highScore">0000</strong></span>
         <span id="status">PLAY</span>
       </div>
       <canvas id="game" width="240" height="160"></canvas>
     </div>
 
     <div class="controls">
-      <button onclick="setDir(0, -1)">2 ▲</button>
+      <button type="button" onclick="setDir(0, -1)">2 ▲</button>
       <div class="row">
-        <button onclick="setDir(-1, 0)">4 ◀</button>
-        <button onclick="restart()">OK</button>
-        <button onclick="setDir(1, 0)">6 ▶</button>
+        <button type="button" onclick="setDir(-1, 0)">4 ◀</button>
+        <button type="button" onclick="restart()">OK</button>
+        <button type="button" onclick="setDir(1, 0)">6 ▶</button>
       </div>
-      <button onclick="setDir(0, 1)">8 ▼</button>
+      <button type="button" onclick="setDir(0, 1)">8 ▼</button>
     </div>
   </div>
 
