@@ -3,48 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Nokia 3310 — Snake II</title>
+  <title>SNAKE II</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="phone">
-    <div class="speaker">
-      <span></span><span></span><span></span><span></span><span></span>
-    </div>
-    <div class="brand">NOKIA</div>
+  <main class="game-shell">
+    <header class="game-header">
+      <span class="game-title">SNAKE II</span>
+      <div class="top-actions">
+        <button type="button" class="pill-btn" onclick="gameUI.menu()">MENU</button>
+        <button type="button" class="pill-btn" id="muteBtn" onclick="gameUI.toggleMute()">SFX: ON</button>
+      </div>
+    </header>
 
-    <div class="lcd-bezel">
+    <section class="screen-frame">
       <div class="lcd" id="lcd">
         <div class="hud">
           <span id="hudLeft">SC:0000</span>
-          <span id="hudMid">LV:3</span>
+          <span id="hudMid">MEDIUM</span>
           <span id="hudRight">HI:0000</span>
         </div>
         <canvas id="game" width="240" height="160"></canvas>
         <div class="softkeys">
           <span id="softLeft">Menu</span>
           <span id="softMid">Select</span>
-          <span id="softRight">Sound</span>
+          <span id="softRight">Swipe / Tap</span>
         </div>
       </div>
-    </div>
+    </section>
 
-    <div class="soft-buttons">
-      <button type="button" class="soft-btn" onclick="nokiaUI.menu()">MENU</button>
-      <button type="button" class="soft-btn ok-btn" onclick="nokiaUI.ok()">OK</button>
-      <button type="button" class="soft-btn" onclick="nokiaUI.toggleMute()">MUTE</button>
-    </div>
-
-    <div class="dpad">
-      <button type="button" class="nav-btn" onclick="nokiaUI.dir(0, -1)">2 ▲</button>
-      <div class="row">
-        <button type="button" class="nav-btn" onclick="nokiaUI.dir(-1, 0)">4 ◀</button>
-        <button type="button" class="nav-btn pause-btn" onclick="nokiaUI.pause()">5 ⏯</button>
-        <button type="button" class="nav-btn" onclick="nokiaUI.dir(1, 0)">6 ▶</button>
+    <section class="controls">
+      <div class="dpad">
+        <button type="button" class="nav-btn up" onclick="gameUI.dir(0, -1)" aria-label="Up">▲</button>
+        <div class="row">
+          <button type="button" class="nav-btn" onclick="gameUI.dir(-1, 0)" aria-label="Left">◀</button>
+          <button type="button" class="nav-btn action-btn" id="centerBtn" onclick="gameUI.ok()">OK</button>
+          <button type="button" class="nav-btn" onclick="gameUI.dir(1, 0)" aria-label="Right">▶</button>
+        </div>
+        <button type="button" class="nav-btn down" onclick="gameUI.dir(0, 1)" aria-label="Down">▼</button>
       </div>
-      <button type="button" class="nav-btn" onclick="nokiaUI.dir(0, 1)">8 ▼</button>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <script src="game.js"></script>
 </body>

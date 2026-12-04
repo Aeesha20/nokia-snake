@@ -9,21 +9,26 @@
   const softLeft = document.getElementById("softLeft");
   const softMid = document.getElementById("softMid");
   const softRight = document.getElementById("softRight");
+  const muteBtn = document.getElementById("muteBtn");
+  const centerBtn = document.getElementById("centerBtn");
 
   const TILE = 10;
   const COLS = canvas.width / TILE;   // 24
   const ROWS = canvas.height / TILE;  // 16
   const BG = "#9bbc0f";
   const FG = "#0f380f";
-  const MID = "#306230";
 
-  // Difficulty 1 (Slowest) -> 9 (Extreme)
-  const SPEED_MS = [0, 260, 225, 195, 165, 140, 115, 95, 78, 62];
-  const LEVEL_NAMES = ["", "CRAWL", "EASY", "CLASSIC", "BRISK", "FAST", "PRO", "TURBO", "INSANE", "EXTREME"];
+  // Clear Difficulty Modes: Easy, Medium, Hard, Extreme
+  const DIFFICULTIES = [
+    { name: "EASY",    short: "EASY",   speedMs: 210, foodPts: 10, bonusMs: 8000, bonusMaxPts: 40 },
+    { name: "MEDIUM",  short: "MEDIUM", speedMs: 145, foodPts: 15, bonusMs: 6500, bonusMaxPts: 75 },
+    { name: "HARD",    short: "HARD",   speedMs: 100, foodPts: 20, bonusMs: 5000, bonusMaxPts: 120 },
+    { name: "EXTREME", short: "EXTRM",  speedMs: 68,  foodPts: 30, bonusMs: 4000, bonusMaxPts: 180 }
+  ];
 
-  // Classic Snake II Mazes (safe spawn corridor at y=8, x=3..12)
+  // Classic Mazes (safe spawn corridor at y=8, x=3..12)
   const MAZES = [
-    { name: "NO MAZE", wrap: true, build: () => [] },
+    { name: "OPEN", wrap: true, build: () => [] },
     {
       name: "BOX",
       wrap: false,
@@ -92,10 +97,8 @@
   ];
 
   // --- Anti-Tamper Signed Local Storage ---
-  // Note: True unhackable global leaderboards require server-side validation (e.g., Supabase Edge Function).
-  // This client-side signature blocks casual localStorage tampering and hides score state inside a private closure.
-  const STORAGE_KEY = "n3310_snake2_vault_v2";
-  const SECRET_SALT = "N3310#SNAKE2!7H";
+  const STORAGE_KEY = "snake2_vault_v3";
+  const SECRET_SALT = "SNK2#ARCADE!V3";
 
   function fnv1aHash(str) {
     let h = 0x811c9dc5;
@@ -107,11 +110,11 @@
   }
 
   function signPayload(p) {
-    return fnv1aHash(`${p.highScore}|${p.bestLevel}|${p.bestMaze}|${p.sound ? 1 : 0}|${p.vibrate ? 1 : 0}|${SECRET_SALT}`);
+    return fnv1aHash(`${p.highScore}|${p.bestDiff}|${p.bestMaze}|${p.sound ? 1 : 0}|${p.vibrate ? 1 : 0}|${SECRET_SALT}`);
   }
 
   function loadVault() {
-    const fallback = { highScore: 0, bestLevel: 3, bestMaze: 0, sound: true, vibrate: true };
+    const fallback = { highScore: 0, bestDiff: 1, bestMaze: 0, sound: true, vibrate: true };
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return fallback;
@@ -119,14 +122,11 @@
       if (!parsed || typeof parsed.highScore !== "number" || parsed.highScore < 0 || parsed.highScore > 99999) {
         return fallback;
       }
-      if (parsed.sig !== signPayload(parsed)) {
-        // Tampering detected -> reset score cleanly
-        return fallback;
-      }
+      if (parsed.sig !== signPayload(parsed)) return fallback;
       return {
         highScore: parsed.highScore,
-        bestLevel: parsed.bestLevel || 3,
-        bestMaze: parsed.bestMaze || 0,
+        bestDiff: typeof parsed.bestDiff === "number" ? parsed.bestDiff : 1,
+        bestMaze: typeof parsed.bestMaze === "number" ? parsed.bestMaze : 0,
         sound: parsed.sound !== false,
         vibrate: parsed.vibrate !== false
       };
@@ -139,7 +139,7 @@
     try {
       const payload = {
         highScore,
-        bestLevel,
+        bestDiff,
         bestMaze,
         sound: soundEnabled,
         vibrate: vibrateEnabled
@@ -152,7 +152,7 @@
   // --- Private Game State ---
   const vault = loadVault();
   let highScore = vault.highScore;
-  let bestLevel = vault.bestLevel;
+  let bestDiff = vault.bestDiff;
   let bestMaze = vault.bestMaze;
   let soundEnabled = vault.sound;
   let vibrateEnabled = vault.vibrate;
@@ -160,10 +160,10 @@
   let state = "BOOT"; // BOOT, MENU, COUNTDOWN, PLAYING, PAUSED, GAMEOVER, TOPSCORE
   let bootProgress = 0;
   let menuIndex = 0;
-  const MENU_ITEMS = ["NEW GAME", "LEVEL", "MAZE", "TOP SCORE", "SOUND", "VIBRATE"];
+  const MENU_ITEMS = ["NEW GAME", "DIFFICULTY", "MAZE", "TOP SCORE", "SOUND", "VIBRATE"];
 
-  let level = 3; // Starts at Classic speed, not super fast
-  let mazeIndex = 0;
+  let diffIndex = 1; // Default: MEDIUM
+  let mazeIndex = 0; // Default: OPEN
   let walls = [];
   let wallSet = new Set();
 
@@ -225,9 +225,8 @@
   const sfx = {
     boot: () => {
       tone(659, 0.07, 0.00, 0.06);
-      tone(587, 0.07, 0.08, 0.06);
-      tone(370, 0.12, 0.16, 0.06);
-      tone(415, 0.12, 0.29, 0.06);
+      tone(784, 0.07, 0.08, 0.06);
+      tone(1046, 0.12, 0.16, 0.06);
     },
     blip: () => tone(740, 0.03, 0, 0.04),
     turn: () => tone(480, 0.02, 0, 0.025),
@@ -290,47 +289,55 @@
   }
 
   function updateHUD() {
+    muteBtn.textContent = soundEnabled ? "SFX: ON" : "SFX: OFF";
+    const diff = DIFFICULTIES[diffIndex];
+
     if (state === "BOOT") {
-      hudLeft.textContent = "NOKIA 3310";
-      hudMid.textContent = "";
-      hudRight.textContent = "BAT 100%";
+      hudLeft.textContent = "SNAKE II";
+      hudMid.textContent = "LOADING";
+      hudRight.textContent = "V3";
       softLeft.textContent = "";
-      softMid.textContent = "Skip";
+      softMid.textContent = "Tap to Skip";
       softRight.textContent = "";
+      centerBtn.textContent = "SKIP";
       return;
     }
     if (state === "MENU") {
-      hudLeft.textContent = "SNAKE II";
-      hudMid.textContent = `LV:${level}`;
+      hudLeft.textContent = "MENU";
+      hudMid.textContent = diff.short;
       hudRight.textContent = `HI:${fmt(highScore)}`;
-      softLeft.textContent = "Menu";
-      softMid.textContent = "Select";
-      softRight.textContent = soundEnabled ? "Snd:ON" : "Snd:OFF";
+      softLeft.textContent = "▲▼ Move";
+      softMid.textContent = "OK: Select";
+      softRight.textContent = "◀▶ Change";
+      centerBtn.textContent = "OK";
       return;
     }
     if (state === "TOPSCORE") {
       hudLeft.textContent = "TOP SCORE";
       hudMid.textContent = "";
       hudRight.textContent = `HI:${fmt(highScore)}`;
-      softLeft.textContent = "Back";
-      softMid.textContent = "Back";
+      softLeft.textContent = "Menu";
+      softMid.textContent = "OK: Back";
       softRight.textContent = "";
+      centerBtn.textContent = "BACK";
       return;
     }
+
     hudLeft.textContent = `SC:${fmt(score)}`;
     if (bonus && state === "PLAYING") {
       hudMid.textContent = `★${String(bonusTicksLeft).padStart(2, "0")}`;
     } else if (state === "PAUSED") {
       hudMid.textContent = "PAUSED";
     } else if (state === "GAMEOVER") {
-      hudMid.textContent = "OVER";
+      hudMid.textContent = "GAME OVER";
     } else {
-      hudMid.textContent = `LV:${level}`;
+      hudMid.textContent = diff.short;
     }
     hudRight.textContent = `HI:${fmt(highScore)}`;
-    softLeft.textContent = "Menu";
-    softMid.textContent = state === "PAUSED" ? "Resume" : (state === "GAMEOVER" ? "Retry" : "Pause");
-    softRight.textContent = soundEnabled ? "Snd:ON" : "Snd:OFF";
+    softLeft.textContent = MAZES[mazeIndex].name;
+    softMid.textContent = state === "PAUSED" ? "OK: Resume" : (state === "GAMEOVER" ? "OK: Retry" : "OK: Pause");
+    softRight.textContent = "Swipe / D-Pad";
+    centerBtn.textContent = state === "PAUSED" ? "PLAY" : (state === "GAMEOVER" ? "RETRY" : "PAUSE");
   }
 
   // --- Boot Sequence ---
@@ -340,13 +347,13 @@
     updateHUD();
     const bootInterval = setInterval(() => {
       if (state !== "BOOT") { clearInterval(bootInterval); return; }
-      bootProgress += 4;
+      bootProgress += 5;
       draw();
       if (bootProgress >= 100) {
         clearInterval(bootInterval);
         enterMenu();
       }
-    }, 65);
+    }, 60);
   }
 
   function enterMenu() {
@@ -400,7 +407,7 @@
 
   function startLoop() {
     if (loopTimer) clearInterval(loopTimer);
-    loopTimer = setInterval(tick, SPEED_MS[level]);
+    loopTimer = setInterval(tick, DIFFICULTIES[diffIndex].speedMs);
   }
 
   // --- Core Game Tick ---
@@ -415,6 +422,7 @@
     let nx = snake[0].x + dir.x;
     let ny = snake[0].y + dir.y;
     const maze = MAZES[mazeIndex];
+    const diff = DIFFICULTIES[diffIndex];
 
     if (maze.wrap) {
       if (nx < 0) nx = COLS - 1;
@@ -434,7 +442,6 @@
     const willEatFood = food && nx === food.x && ny === food.y;
     const willEatBonus = bonus && nx === bonus.x && ny === bonus.y;
 
-    // Self-collision check (tail vacates its tile unless growing)
     const bodyToCheck = (willEatFood || willEatBonus) ? snake : snake.slice(0, -1);
     if (bodyToCheck.some(s => s.x === nx && s.y === ny)) {
       return triggerGameOver();
@@ -444,7 +451,7 @@
 
     if (willEatFood) {
       bellySet.add(keyOf(nx, ny));
-      score += 5 + level * 2;
+      score += diff.foodPts;
       foodEatenCount++;
       sfx.eat();
       checkHighScore();
@@ -453,7 +460,7 @@
       if (foodEatenCount % 5 === 0 && !bonus) {
         bonus = spawnFreeTile();
         if (bonus) {
-          bonusMaxTicks = Math.max(24, Math.round(6000 / SPEED_MS[level]));
+          bonusMaxTicks = Math.max(24, Math.round(diff.bonusMs / diff.speedMs));
           bonusTicksLeft = bonusMaxTicks;
           sfx.bonusSpawn();
         }
@@ -463,7 +470,7 @@
       }
     } else if (willEatBonus) {
       bellySet.add(keyOf(nx, ny));
-      const bonusPts = Math.max(15, Math.round((bonusTicksLeft / bonusMaxTicks) * (level * 25)));
+      const bonusPts = Math.max(15, Math.round((bonusTicksLeft / bonusMaxTicks) * diff.bonusMaxPts));
       score += bonusPts;
       bonus = null;
       bonusTicksLeft = 0;
@@ -488,7 +495,7 @@
   function checkHighScore() {
     if (score > highScore) {
       highScore = score;
-      bestLevel = level;
+      bestDiff = diffIndex;
       bestMaze = mazeIndex;
       saveVault();
     }
@@ -519,7 +526,7 @@
     drawSnake();
 
     if (state === "COUNTDOWN") {
-      drawOverlay(`LEVEL ${level}: ${LEVEL_NAMES[level]}`, `GET READY... ${countdownVal}`);
+      drawOverlay(`${DIFFICULTIES[diffIndex].name}  •  ${MAZES[mazeIndex].name}`, `GET READY... ${countdownVal}`);
     } else if (state === "PAUSED") {
       drawOverlay("PAUSED", "OK: RESUME  |  MENU: EXIT");
     } else if (state === "GAMEOVER") {
@@ -530,22 +537,21 @@
   function drawBoot() {
     ctx.fillStyle = FG;
     ctx.textAlign = "center";
-    ctx.font = "bold 20px monospace";
-    ctx.fillText("NOKIA", canvas.width / 2, 54);
+    ctx.font = "bold 22px monospace";
+    ctx.fillText("SNAKE II", canvas.width / 2, 54);
 
-    ctx.font = "bold 11px monospace";
-    ctx.fillText("SNAKE II  •  3310", canvas.width / 2, 76);
+    ctx.font = "bold 10px monospace";
+    ctx.fillText("CLASSIC ARCADE EDITION", canvas.width / 2, 74);
 
-    // Classic loading bar
-    const barW = 140;
+    const barW = 144;
     const barX = (canvas.width - barW) / 2;
     ctx.strokeStyle = FG;
     ctx.lineWidth = 2;
-    ctx.strokeRect(barX, 94, barW, 14);
-    ctx.fillRect(barX + 3, 97, Math.floor(((barW - 6) * bootProgress) / 100), 8);
+    ctx.strokeRect(barX, 92, barW, 14);
+    ctx.fillRect(barX + 3, 95, Math.floor(((barW - 6) * bootProgress) / 100), 8);
 
     ctx.font = "10px monospace";
-    ctx.fillText("LOADING...", canvas.width / 2, 126);
+    ctx.fillText("LOADING...", canvas.width / 2, 124);
   }
 
   function drawMenu() {
@@ -558,7 +564,7 @@
 
     MENU_ITEMS.forEach((item, idx) => {
       let label = item;
-      if (item === "LEVEL") label = `LEVEL: ${level} (${LEVEL_NAMES[level]})`;
+      if (item === "DIFFICULTY") label = `MODE: ${DIFFICULTIES[diffIndex].name}`;
       if (item === "MAZE") label = `MAZE: ${MAZES[mazeIndex].name}`;
       if (item === "SOUND") label = `SOUND: ${soundEnabled ? "ON" : "OFF"}`;
       if (item === "VIBRATE") label = `VIBRATE: ${vibrateEnabled ? "ON" : "OFF"}`;
@@ -585,9 +591,10 @@
     ctx.font = "bold 28px monospace";
     ctx.fillText(fmt(highScore), canvas.width / 2, 82);
 
+    const savedDiff = DIFFICULTIES[bestDiff] || DIFFICULTIES[1];
     ctx.font = "bold 11px monospace";
-    ctx.fillText(`LEVEL: ${bestLevel} (${LEVEL_NAMES[bestLevel] || "CLASSIC"})`, canvas.width / 2, 110);
-    ctx.fillText(`MAZE: ${MAZES[bestMaze]?.name || "NO MAZE"}`, canvas.width / 2, 128);
+    ctx.fillText(`MODE: ${savedDiff.name}`, canvas.width / 2, 110);
+    ctx.fillText(`MAZE: ${MAZES[bestMaze]?.name || "OPEN"}`, canvas.width / 2, 128);
     ctx.font = "10px monospace";
     ctx.fillText("PRESS OK TO RETURN", canvas.width / 2, 148);
   }
@@ -607,7 +614,6 @@
     if (!food) return;
     const px = food.x * TILE;
     const py = food.y * TILE;
-    // Classic Snake II diamond-cross pixel dot
     ctx.fillStyle = FG;
     ctx.fillRect(px + 3, py + 1, 4, 8);
     ctx.fillRect(px + 1, py + 3, 8, 4);
@@ -621,7 +627,6 @@
     const py = bonus.y * TILE;
     const pulse = animFrame % 2 === 0;
     ctx.fillStyle = FG;
-    // Tiny pixel critter/bug
     ctx.fillRect(px + 2, py + 2, 6, 6);
     ctx.fillRect(px + (pulse ? 0 : 1), py + 1, 2, 2);
     ctx.fillRect(px + (pulse ? 8 : 7), py + 1, 2, 2);
@@ -647,16 +652,13 @@
       ctx.fillStyle = FG;
 
       if (i === 0) {
-        // Head
         ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
-        // Eye
         ctx.fillStyle = BG;
         if (dir.x === 1) ctx.fillRect(px + 5, py + 2, 2, 2);
         else if (dir.x === -1) ctx.fillRect(px + 3, py + 2, 2, 2);
         else if (dir.y === -1) ctx.fillRect(px + 2, py + 3, 2, 2);
         else ctx.fillRect(px + 2, py + 5, 2, 2);
 
-        // Open mouth when right next to food/critter
         if (mouthOpen) {
           if (dir.x === 1) ctx.fillRect(px + 7, py + 3, 3, 4);
           else if (dir.x === -1) ctx.fillRect(px, py + 3, 3, 4);
@@ -664,10 +666,8 @@
           else ctx.fillRect(px + 3, py + 7, 4, 3);
         }
       } else if (i === snake.length - 1) {
-        // Tapered tail
         ctx.fillRect(px + 3, py + 3, TILE - 6, TILE - 6);
       } else {
-        // Plump belly segment if food was eaten here
         const isBelly = bellySet.has(keyOf(seg.x, seg.y));
         if (isBelly) {
           ctx.fillRect(px, py, TILE, TILE);
@@ -682,14 +682,14 @@
 
   function drawOverlay(title, sub) {
     ctx.fillStyle = BG;
-    ctx.fillRect(18, 52, canvas.width - 36, 56);
+    ctx.fillRect(14, 52, canvas.width - 28, 56);
     ctx.strokeStyle = FG;
     ctx.lineWidth = 2;
-    ctx.strokeRect(18, 52, canvas.width - 36, 56);
+    ctx.strokeRect(14, 52, canvas.width - 28, 56);
 
     ctx.fillStyle = FG;
     ctx.textAlign = "center";
-    ctx.font = "bold 14px monospace";
+    ctx.font = "bold 13px monospace";
     ctx.fillText(title, canvas.width / 2, 74);
     ctx.font = "bold 10px monospace";
     ctx.fillText(sub, canvas.width / 2, 95);
@@ -709,8 +709,8 @@
         draw();
       } else if (x !== 0) {
         const cur = MENU_ITEMS[menuIndex];
-        if (cur === "LEVEL") {
-          level = ((level - 1 + x + 9) % 9) + 1;
+        if (cur === "DIFFICULTY") {
+          diffIndex = (diffIndex + x + DIFFICULTIES.length) % DIFFICULTIES.length;
           sfx.blip();
         } else if (cur === "MAZE") {
           mazeIndex = (mazeIndex + x + MAZES.length) % MAZES.length;
@@ -754,7 +754,7 @@
       const cur = MENU_ITEMS[menuIndex];
       sfx.blip();
       if (cur === "NEW GAME") return startNewGame();
-      if (cur === "LEVEL") level = (level % 9) + 1;
+      if (cur === "DIFFICULTY") diffIndex = (diffIndex + 1) % DIFFICULTIES.length;
       if (cur === "MAZE") mazeIndex = (mazeIndex + 1) % MAZES.length;
       if (cur === "TOP SCORE") { state = "TOPSCORE"; updateHUD(); draw(); return; }
       if (cur === "SOUND") { soundEnabled = !soundEnabled; saveVault(); }
@@ -797,8 +797,7 @@
     if (state === "MENU") draw();
   }
 
-  // Expose ONLY safe UI handlers (game score & state stay private)
-  window.nokiaUI = {
+  window.gameUI = {
     dir: handleDir,
     ok: handleOK,
     pause: handlePause,
@@ -849,6 +848,5 @@
     else handleDir(0, dy > 0 ? 1 : -1);
   }, { passive: true });
 
-  // Kick off Nokia Boot Screen
   runBoot();
 })();
